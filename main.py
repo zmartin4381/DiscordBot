@@ -1,7 +1,7 @@
 import discord
 from discord.ext import commands
 from dotenv import load_dotenv
-from DiscordBot.audio_downloader import AudioDownload
+from audio_downloader import AudioDownload
 import os
 import asyncio
 import random
@@ -9,26 +9,69 @@ import random
 from collections import deque
 
 music_queue = deque()
+download_lock = asyncio.Lock()
+playback_lock = asyncio.Lock()
 
-def play_next(voice):
-    if not music_queue or not voice.is_connected():
-        return
+async def play_next(voice):
+    async with playback_lock:
 
-    audio = music_queue.popleft()
+        if not voice.is_connected():
+            return
 
-    source = discord.FFmpegPCMAudio(audio["path"])
+        if voice.is_playing() or voice.is_paused():
+            return
 
-    loop = asyncio.get_running_loop()
+        while music_queue:
 
-    def after_playback(error):
-        asyncio.run_coroutine_threadsafe(
-            finish_song(voice, audio, error),
-            loop
+            audio = music_queue[0]
+
+            if not await ensure_downloaded(audio):
+                music_queue.popleft()
+                continue
+
+            if not voice.is_connected():
+                return
+
+            music_queue.popleft()
+
+            source = discord.FFmpegPCMAudio(audio["path"])
+
+            loop = asyncio.get_running_loop()
+
+            def after_playback(error):
+                asyncio.run_coroutine_threadsafe(
+                    finish_song(voice, audio, error),
+                    loop
+                )
+
+            voice.play(source, after=after_playback)
+
+            print(f"Playing: {audio['title']}")
+
+            asyncio.create_task(prefetch_next())
+
+            return
+
+async def ensure_downloaded(audio):
+    async with download_lock:
+
+        if audio.get("path"):
+            return True
+
+        downloader = AudioDownload()
+
+        result = await asyncio.to_thread(
+            downloader.download,
+            audio["url"]
         )
 
-    voice.play(source, after=after_playback)
+        if not result.get("success"):
+            print(f"Download failed: {result.get('error')}")
+            return False
 
-    print(f"Playing: {audio['title']}")
+        audio.update(result)
+
+        return True
 
 def delete_audio(audio):
     try:
@@ -66,8 +109,19 @@ async def finish_song(voice, audio, error):
     else:
         print(f"Could not delete: {audio['path']}")
 
-    play_next(voice)
+    await play_next(voice)
 
+async def prefetch_next():
+    if not music_queue:
+        return
+
+    audio = music_queue[0]
+
+    if audio.get("path"):
+        return
+
+    if await ensure_downloaded(audio):
+        print(f"Prefetched: {audio['title']}")
 
 async def disconnect_bot(interaction: discord.Interaction):
     voice = interaction.guild.voice_client
@@ -93,7 +147,7 @@ bot = commands.Bot(
 #On run of program
 @bot.event
 async def setup_hook():
-    guild = discord.Object(id=1193035105174835230)
+    guild = discord.Object(id=int(os.getenv("GUILD_ID")))
 
     bot.tree.copy_global_to(guild=guild)
     synced = await bot.tree.sync(guild=guild)
@@ -136,6 +190,8 @@ async def join(interaction: discord.interactions):
     else:
         await channel.connect()
 
+    await interaction.response.send_message("Joined")
+
 #Leave VC's
 @bot.tree.command(name="leave")
 async def leave(interaction: discord.interactions):
@@ -152,7 +208,7 @@ async def leave(interaction: discord.interactions):
 
 #Play songs
 @bot.tree.command(name="play")
-async def play(interaction: discord.Interaction, url:str):
+async def play(interaction: discord.Interaction, query:str):
 
     if not interaction.user.voice:
         await interaction.response.send_message(
@@ -172,47 +228,50 @@ async def play(interaction: discord.Interaction, url:str):
     elif voice.channel != channel:
         await voice.move_to(channel)
 
+    query = query.strip()
 
-    #Download Audio
+    url = query if query.startswith(("https://", "http://")) else f"ytsearch1:{query}"
+
+    audio_download = AudioDownload()
+
     try:
-        audio_download = AudioDownload()
-
-        audio = await asyncio.to_thread(
-            audio_download.download,
-            url
-        )
-
-        if not audio.get("success"):
-            await interaction.followup.send(
-                f"Download failed: {audio.get('error')}"
+        if "list=" in url:
+            songs = await asyncio.to_thread(
+                audio_download.get_playlist,
+                url
             )
-            return
 
-        print(audio["title"])
-        print(audio["path"])
+            if not songs:
+                await interaction.followup.send(
+                    "No songs found in playlist."
+                )
+                return
 
-        await interaction.followup.send(
-            f"Queued: {audio['title']}"
-        )
+            music_queue.extend(songs)
+
+            await interaction.followup.send(
+                f"Added {len(songs)} songs to queue."
+            )
+
+        else:
+            music_queue.append({
+                "url": url,
+                "title": query,
+                "path": None
+            })
+
+            await interaction.followup.send(
+                f"Queued: {query}"
+            )
+
+        if not voice.is_playing() and not voice.is_paused():
+            await play_next(voice)
+        else:
+            asyncio.create_task(prefetch_next())
 
     except Exception as e:
         await interaction.followup.send(
             f"Unexpected error: {e}"
-        )
-        return
-
-    # Add downloaded audio to queue
-    music_queue.append(audio)
-
-    # Start playback if nothing is playing
-    if not voice.is_playing() and not voice.is_paused():
-
-        #play audio
-        play_next(voice)
-
-    else:
-        await interaction.followup.send(
-            f"Added to queue: {audio['title']}"
         )
 
 @bot.tree.command(name="pause")

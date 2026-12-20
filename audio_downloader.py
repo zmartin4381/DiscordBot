@@ -16,6 +16,33 @@ class AudioDownload:
         self.is_playlist_mode = False
         self.progress_callback = None
         self.failed_videos = []
+        
+    def get_playlist(self, url):
+        options = {
+            "extract_flat": True,
+            "skip_download": True,
+            "noplaylist": False,
+            "quiet": True,
+            "playlistened": 50
+
+        }
+
+        with yt_dlp.YoutubeDL(options) as ydl:
+            info = ydl.extract_info(url, download=False)
+
+            songs = []
+
+            for entry in info.get("entries", []):
+                if not entry or not entry.get("id"):
+                    continue
+
+                songs.append({
+                    "title": entry.get("title", "Unkown"),
+                    "url": f"https://www.youtube.com/watch?v={entry['id']}",
+                    "path": None
+                })
+
+    
 
 # ------------------DOWNLOAD METHODS---------------------------------------------------
     def download(self, url, save_path=None):
@@ -100,12 +127,25 @@ class AudioDownload:
         """
         Checks URL to make sure it's a YouTube video/playlist then runs the YDL download function.
         """
-        if not self.is_youtube_url(url):
-            return {"success": False, "error": "The URL provided is not a supported YouTube link.", "failed": []}
+        if not url.startswith("ytsearch1:") and not self.is_youtube_url(url):
+            return {
+                "success": False,
+                "error": "Invalid YouTube URL"
+            }
 
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info = ydl.extract_info(url, download=True)
+
+                # Incase address was a top result on yt
+                if "entries" in info:
+                    info = next(
+                        (entry for entry in info["entries"] if entry),
+                        None
+                    )
+
+                    if info is None:
+                        raise ValueError("No search results found")
 
                 file_path = ydl.prepare_filename(info)
                 file_path = os.path.splitext(file_path)[0] + ".mp3"
