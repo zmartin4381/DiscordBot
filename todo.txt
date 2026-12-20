@@ -1,0 +1,9 @@
+
+Search YT for video
+
+
+clean up code
+
+Done
+make sure delete after playing functionality works * DONE
+start playing immediately and not downloading next item in the queue before playing - DONE
