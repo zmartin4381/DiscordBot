@@ -1,7 +1,7 @@
 import yt_dlp
 from yt_dlp.utils import DownloadError, sanitize_filename
 import os
-from urllib.parse import urlparse
+from urllib.parse import urlparse, parse_qs
 
 # Will need to replace the default_path with a user-defined path pulled from GUI
 class AudioDownload:
@@ -18,17 +18,36 @@ class AudioDownload:
         self.failed_videos = []
         
     def get_playlist(self, url):
+        playlist_id = parse_qs(
+            urlparse(url).query
+        ).get("list", [""])[0]
+
+        is_radio = playlist_id.startswith("RD")
+
+        # Normalize regular playlist URLs
+        if playlist_id and not is_radio:
+            url = f"https://www.youtube.com/playlist?list={playlist_id}"
+
         options = {
-            "extract_flat": True,
+            "extract_flat": "in_playlist",
             "skip_download": True,
             "noplaylist": False,
             "quiet": True,
+            "verbose": True,
+            "lazy_playlist": True,
             "playlistened": 50
-
         }
+
+        # Limit radio mixes only
+        if is_radio:
+            options["playlistend"] = 50
 
         with yt_dlp.YoutubeDL(options) as ydl:
             info = ydl.extract_info(url, download=False)
+
+            print(f"Playlist URL: {url}")
+            print(f"Extraction type: {info.get('_type')}")
+            print(f"Title: {info.get('title')}")
 
             songs = []
 
@@ -37,10 +56,14 @@ class AudioDownload:
                     continue
 
                 songs.append({
-                    "title": entry.get("title", "Unkown"),
+                    "title": entry.get("title", "Unknown"),
                     "url": f"https://www.youtube.com/watch?v={entry['id']}",
                     "path": None
                 })
+
+            print(f"Returning {len(songs)} songs")
+
+            return songs
 
     
 

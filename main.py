@@ -12,13 +12,22 @@ music_queue = deque()
 download_lock = asyncio.Lock()
 playback_lock = asyncio.Lock()
 
+current_song = None
+
 async def play_next(voice):
+    global current_song
+
     async with playback_lock:
 
         if not voice.is_connected():
             return
 
         if voice.is_playing() or voice.is_paused():
+            return
+
+        if not music_queue:
+            current_song = None
+            await voice.disconnect()
             return
 
         while music_queue:
@@ -45,6 +54,7 @@ async def play_next(voice):
                 )
 
             voice.play(source, after=after_playback)
+            current_song = audio
 
             print(f"Playing: {audio['title']}")
 
@@ -86,8 +96,12 @@ def delete_audio(audio):
 
 
 async def finish_song(voice, audio, error):
+    global current_song
     if error:
         print(f"Playback error: {error}")
+
+    if current_song is audio:
+        current_song = None
 
     # Give FFmpeg time to release the file
     for attempt in range(5):
@@ -174,7 +188,10 @@ async def on_message(message):
 ###########################
 
 #Join VC
-@bot.tree.command(name="join")
+@bot.tree.command(
+        name="join",
+        description="Joins user's voice channel"
+        )
 async def join(interaction: discord.interactions):
 
     if not interaction.user.voice:
@@ -193,21 +210,125 @@ async def join(interaction: discord.interactions):
     await interaction.response.send_message("Joined")
 
 #Leave VC's
-@bot.tree.command(name="leave")
+@bot.tree.command(
+        name="leave",
+        description="Leaves user's voice channel"
+        )
 async def leave(interaction: discord.interactions):
     await disconnect_bot(interaction)
 
-@bot.tree.command(name="disconnect")
+@bot.tree.command(
+        name="disconnect",
+        description="Leaves user's voice channel"
+        )
 async def leave(interaction: discord.interactions):
     await disconnect_bot(interaction)
 
-@bot.tree.command(name="fuckoff")
+@bot.tree.command(
+        name="fuckoff",
+        description="Leaves user's voice channel"
+        )
 async def leave(interaction: discord.interactions):
     await disconnect_bot(interaction)
 
+#Current Song
+@bot.tree.command(
+    name="current",
+    description="Display the currently playing song"
+)
+async def current(interaction: discord.Interaction):
+
+    voice = interaction.guild.voice_client
+
+    if not voice or not current_song:
+        await interaction.response.send_message(
+            "No song is currently playing."
+        )
+        return
+
+    status = "Paused" if voice.is_paused() else "Playing"
+
+    embed = discord.Embed(
+        title="Now Playing",
+        description=f"[{current_song['title']}]({current_song['url']})",
+        color=discord.Color.blue()
+    )
+
+    embed.add_field(
+        name="Status",
+        value=status
+    )
+
+    embed.add_field(
+        name="Songs Remaining",
+        value=str(len(music_queue))
+    )
+
+    await interaction.response.send_message(embed=embed)
+
+#Display Queue
+@bot.tree.command(
+        name="queue",
+        description="Display the queue of songs"
+)
+async def display_queue(interaction: discord.Interaction):
+
+    voice = interaction.guild.voice_client
+
+    if not music_queue:
+        await interaction.response.send_message(
+            "No songs in queue."
+        )
+        return
+
+    message = "Queued Songs:\n"
+
+    for i, song in enumerate(music_queue, start=1):
+        message += f"{i}. {song['title']}\n"
+
+    await interaction.response.send_message(message)
+
+#Clears Queue
+@bot.tree.command(
+        name="clear",
+        description="Clears the song queue"
+)
+async def clear_queue(interaction: discord.Interaction):
+
+    await interaction.response.defer()
+
+    async with playback_lock:
+        async with download_lock:
+
+            count = len(music_queue)
+
+            if not music_queue:
+                await interaction.followup.send(
+                    "No songs in queue."
+                )
+                return
+
+            for song in music_queue:
+                path = song.get("path")
+
+                if path and os.path.exists(path):
+                    try:
+                        os.remove(path)
+                    except OSError as e:
+                        print(f"Cleanup failed: {e}")
+
+            music_queue.clear()
+
+    await interaction.followup.send(
+            f"Cleared {count} queued songs."
+        )
+    
 
 #Play songs
-@bot.tree.command(name="play")
+@bot.tree.command(
+        name="play",
+        description="Plays audio of user's YT link or searches top result on YT and plays that"
+        )
 async def play(interaction: discord.Interaction, query:str):
 
     if not interaction.user.voice:
@@ -274,7 +395,10 @@ async def play(interaction: discord.Interaction, query:str):
             f"Unexpected error: {e}"
         )
 
-@bot.tree.command(name="pause")
+@bot.tree.command(
+        name="pause",
+        description="Pauses the song"
+        )
 async def pause(interaction : discord.interactions):
     voice = interaction.guild.voice_client
     if not voice:
@@ -293,7 +417,10 @@ async def pause(interaction : discord.interactions):
         await interaction.response.send_message("Pausing")
         voice.pause()
 
-@bot.tree.command(name="resume")
+@bot.tree.command(
+        name="resume",
+        description="Resumes the song"
+        )
 async def resume(interaction : discord.interactions):
     voice = interaction.guild.voice_client
 
@@ -313,7 +440,10 @@ async def resume(interaction : discord.interactions):
         await interaction.response.send_message("Resuming")
         voice.resume()
 
-@bot.tree.command(name="skip")
+@bot.tree.command(
+        name="skip",
+        description="Skips remainder of the current song"
+        )
 async def skip(interaction: discord.Interaction):
     voice = interaction.guild.voice_client
 

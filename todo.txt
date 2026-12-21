@@ -1,18 +1,21 @@
+To Do
+================================================
 re add playlist functionality
 - possible duplicate files names/downloads
 - rapid skipping
 - failed download
-- making a /playlist url
 
 add a loop/repeat
 - possible duplicate file names
 
-auto leave after no more songs are queued
-
-
 clean up code
 
 Done
-make sure delete after playing functionality works
-start playing immediately and not downloading next item in the queue before playing
-Search YT for video
+=====================================================
+* make sure delete after playing functionality works
+* start playing immediately and not downloading next item in the queue before playing
+* Search YT for video
+* add a current song command
+* add a clear queue command
+* add a list queue command
+* auto leave after no more songs are queued
