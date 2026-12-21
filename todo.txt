@@ -1,5 +1,5 @@
 To Do
-================================================
+================================================================================
 re add playlist functionality
 - possible duplicate files names/downloads
 - rapid skipping
@@ -8,10 +8,12 @@ re add playlist functionality
 add a loop/repeat
 - possible duplicate file names
 
+pre download second song if queuing individual songs
+
 clean up code
 
 Done
-=====================================================
+================================================================================
 * make sure delete after playing functionality works
 * start playing immediately and not downloading next item in the queue before playing
 * Search YT for video
@@ -19,3 +21,14 @@ Done
 * add a clear queue command
 * add a list queue command
 * auto leave after no more songs are queued
+* add duration of songs to listed songs in display queue
+* Switch over to server independent processing
+
+General Test Cases
+================================================================================
+* queue a single song
+    - Skip it
+    - Pause it
+    - Resume it
+* Queue multiple songs
+    - Skip Quickly

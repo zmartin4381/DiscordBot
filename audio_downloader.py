@@ -1,13 +1,24 @@
-import yt_dlp
-from yt_dlp.utils import DownloadError, sanitize_filename
+'''Downloads Audio from YT'''
 import os
 from urllib.parse import urlparse, parse_qs
+import yt_dlp
+from yt_dlp.utils import DownloadError
 
 # Will need to replace the default_path with a user-defined path pulled from GUI
 class AudioDownload:
+    '''Downloads Audio from YT'''
     # Note: default_path will generate a download folder within the project folder if
     # the path is not specified in parameters of download command
-    def __init__(self, default_path="downloads"):
+    def __init__(self, guild_id, default_path="downloads"):
+
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+
+        self.default_path = os.path.join(
+            base_dir,
+            default_path,
+            str(guild_id)
+        )
+
         self.default_path = os.path.dirname(os.path.abspath(__file__))
         if not os.path.isabs(default_path):
             self.default_path = os.path.join(self.default_path, default_path)
@@ -16,8 +27,9 @@ class AudioDownload:
         self.is_playlist_mode = False
         self.progress_callback = None
         self.failed_videos = []
-        
+
     def get_playlist(self, url):
+        '''Returns a '''
         playlist_id = parse_qs(
             urlparse(url).query
         ).get("list", [""])[0]
@@ -34,13 +46,9 @@ class AudioDownload:
             "noplaylist": False,
             "quiet": True,
             "verbose": True,
-            "lazy_playlist": True,
-            "playlistened": 50
+            "lazy_playlist": True
         }
 
-        # Limit radio mixes only
-        if is_radio:
-            options["playlistend"] = 50
 
         with yt_dlp.YoutubeDL(options) as ydl:
             info = ydl.extract_info(url, download=False)
@@ -65,13 +73,13 @@ class AudioDownload:
 
             return songs
 
-    
 
 # ------------------DOWNLOAD METHODS---------------------------------------------------
     def download(self, url, save_path=None):
         """
         Master download method, determines if url should be handled as a playlist
-        or a single video download then adjusts the YouTube Downloader options depending on the set mode.
+        or a single video download then adjusts the YouTube Downloader options 
+        depending on the set mode.
         """
 
         # Removes playlist from url
@@ -86,7 +94,7 @@ class AudioDownload:
 
         # Visual for downloads failed or skipped to show user
         self.failed_videos = []
-        
+
         # --- NEW: Just-In-Time Folder Creation ---
         try:
             os.makedirs(target_path, exist_ok=True)
@@ -95,7 +103,6 @@ class AudioDownload:
 
         quality = "audio"
         selected_format = "bestaudio/best"
-        output_ext = "mp3" if quality.lower() == "audio" else "mkv"
 
 
         # Shared ydl_opts by both single video and playlists
@@ -133,17 +140,11 @@ class AudioDownload:
 
 
         return self._run_download(url, ydl_opts)
-    
+
     # Capture failed videos
     def error(self, msg):
+        '''Adds Error messages to self'''
         self.failed_videos.append(msg)
-
-    # Other methods for yt-dlp per video failures - we are not using currently but need for function
-    def warning(self, msg):
-        pass
-
-    def debug(self, msg):
-        pass
 
 
     def _run_download(self, url, ydl_opts):
@@ -176,24 +177,28 @@ class AudioDownload:
                 return {
                     "success": True,
                     "title": info["title"],
+                    "url": info["webpage_url"],
+                    "duration": info.get("duration"),
                     "path": file_path,
                     "failed": self.failed_videos
                 }
-                
+
         except DownloadError as e:
             self.failed_videos.append(str(e))
-            return {"success": False, "error": f"Download failed: {e}", "failed": self.failed_videos}
+            return {"success": False, "error": f"Download failed: {e}",
+                    "failed": self.failed_videos}
 
         except Exception as e:
-            return {"success": False, "error": f"Unexpected system error: {e}", "failed": self.failed_videos}
+            return {"success": False, "error": f"Unexpected system error: {e}",
+                     "failed": self.failed_videos}
 
 
 # ------------------HELPER METHODS--------------------------------------------------------#
     @staticmethod
     def is_youtube_url(url):
         """
-        This function checks if the input URL is a YouTube video/Playlist URL, so that app functionality
-        is limited to just YouTube content.
+        This function checks if the input URL is a YouTube video/Playlist URL,
+        so that app functionality is limited to just YouTube content.
         :return: True if url == youtube.com or youtu.be url
         """
         try:
@@ -246,20 +251,3 @@ class AudioDownload:
             print("[System] FFmpeg merging audio/video streams.")
         elif d['status'] == 'finished':
             print("[System] Merge complete! File has been saved.")
-# ---------------------------------------------------------------------------------------------
-if __name__ == "__main__":
-    downloader = AudioDownload()
-    # The following is just for backend testing
-    print("--- YT-DLP Console Testing ---")
-    # Prompt the user for a URL
-    test_url = input("Enter a YouTube URL to test: ").strip()
-
-
-    # Hardcoded download location
-    success = downloader.download(url=test_url, save_path="C:\\Users\\zachm\\.vscode\\Python\\downloads")
-
-    # Check the final status
-    if success.get("success"):
-        print("\nDownload completed successfully!")
-    else:
-        print(f"\nDownload failed: {success.get('error')} \nCheck the error messages above.")
