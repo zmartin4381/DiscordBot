@@ -28,6 +28,7 @@ class AudioDownload:
         self.progress_callback = None
         self.failed_videos = []
 
+
     def get_playlist(self, url):
         '''Returns a '''
         playlist_id = parse_qs(
@@ -141,10 +142,14 @@ class AudioDownload:
 
         return self._run_download(url, ydl_opts)
 
-    # Capture failed videos
+    def debug(self, msg):
+        pass
+
+    def warning(self, msg):
+        print(f"Warning: {msg}")
+
     def error(self, msg):
-        '''Adds Error messages to self'''
-        self.failed_videos.append(msg)
+        print(f"Error: {msg}")
 
 
     def _run_download(self, url, ydl_opts):

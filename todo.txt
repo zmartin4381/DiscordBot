@@ -2,13 +2,12 @@ To Do
 ================================================================================
 re add playlist functionality
 - possible duplicate files names/downloads
-- rapid skipping
-- failed download
+- rapid skipping - Safe
+- failed download - ignores the specific request
 
 add a loop/repeat
-- possible duplicate file names
-
-pre download second song if queuing individual songs
+- rate limiting issues
+- duplicate file names
 
 clean up code
 
@@ -21,14 +20,16 @@ Done
 * add a clear queue command
 * add a list queue command
 * auto leave after no more songs are queued
-* add duration of songs to listed songs in display queue
+* add duration of songs to listed songs in display queue - Rate limiting issues 
 * Switch over to server independent processing
+* pre download second song if queuing individual songs
 
 General Test Cases
 ================================================================================
-* queue a single song
+* Queue a single song
     - Skip it
     - Pause it
     - Resume it
+    - Queue several more
 * Queue multiple songs
     - Skip Quickly
