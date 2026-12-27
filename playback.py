@@ -3,7 +3,7 @@ import os
 import asyncio
 import discord
 from audio_downloader import AudioDownload
-from guild_state import get_guild_state
+from guild_state import get_guild_state, RepeatMode
 
 guild_states = {}
 
@@ -80,34 +80,52 @@ async def ensure_downloaded(audio, state):
 
 async def finish_song(voice, audio, state, error):
     '''Handles completed playback, deletes the audio file, and advances the queue'''
-    current_song = state.current_song
-    if error:
-        print(f"Playback error: {error}")
+    async with state.playback_lock:
 
-    if current_song is audio:
         current_song = state.current_song
 
-    # Give FFmpeg time to release the file
-    for attempt in range(5):
-        try:
-            os.remove(audio["path"])
-            print(f"Deleted: {audio['title']}")
-            break
+        if current_song is audio:
+            current_song = state.current_song
 
-        except FileNotFoundError:
-            break
+        # Give FFmpeg time to release the file
+        if error:
+            print(f"Playback error: {error}")
+            await delete_audio(audio)
 
-        except PermissionError:
-            await asyncio.sleep(0.5)
+        elif state.repeat == RepeatMode.REPEAT:
+            state.music_queue.appendleft(audio)
 
-        except OSError as e:
-            print(f"Cleanup failed: {e}")
-            break
+        elif state.repeat == RepeatMode.LOOP:
 
-    else:
-        print(f"Could not delete: {audio['path']}")
+            total_songs = len(state.music_queue) + 1
 
-    await play_next(voice)
+            if total_songs > state.loop_cache_limit:
+                await delete_audio(audio)
+                audio["path"] = None
+
+            state.music_queue.append(audio)
+
+        else:  
+            for attempt in range(5):
+                try:
+                    os.remove(audio["path"])
+                    print(f"Deleted: {audio['title']}")
+                    break
+
+                except FileNotFoundError:
+                    break
+
+                except PermissionError:
+                    await asyncio.sleep(0.5)
+
+                except OSError as e:
+                    print(f"Cleanup failed: {e}")
+                    break
+
+            else:
+                print(f"Could not delete: {audio['path']}")
+
+        await play_next(voice)
 
 async def prefetch_next(state):
     '''Downloads next song to reduce delays'''
@@ -144,7 +162,7 @@ async def clear_music_queue(state):
 def delete_audio(audio):
     '''Deletes audio and handles errors'''
     try:
-        os.remove(audio["path"])
+        os.remove(audio["path"])  
         print(f"Deleted: {audio['title']}")
 
     except FileNotFoundError:

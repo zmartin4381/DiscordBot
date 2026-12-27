@@ -39,6 +39,9 @@ def create_song_embed(
             inline=True
         )
 
+    if audio.get("thumbnail"):
+        embed.set_thumbnail(url=audio["thumbnail"])
+
     return embed
 
 def format_duration(seconds):

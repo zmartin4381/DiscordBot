@@ -1,8 +1,14 @@
 '''Stores Server ID, and songs'''
 import asyncio
 from collections import deque
+from enum import Enum
 
 guild_states = {}
+
+class RepeatMode(Enum):
+    OFF = 0
+    REPEAT = 1
+    LOOP = 2
 
 class GuildMusicState:
     '''Stores server ID and song queue, current song, and locks to prevent race conditions'''
@@ -10,6 +16,8 @@ class GuildMusicState:
         self.guild_id = guild_id
         self.music_queue = deque()
         self.current_song = None
+        self.repeat = RepeatMode.OFF
+        self.loop_cache_limit = 50
         self.download_lock = asyncio.Lock()
         self.playback_lock = asyncio.Lock()
 

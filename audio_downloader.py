@@ -184,6 +184,7 @@ class AudioDownload:
                     "title": info["title"],
                     "url": info["webpage_url"],
                     "duration": info.get("duration"),
+                    "thumbnail": info.get("thumbnail"),
                     "path": file_path,
                     "failed": self.failed_videos
                 }
